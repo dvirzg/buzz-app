@@ -288,7 +288,8 @@ if that desktop app is up and running.
   plugin offers a panel action, it appears below **Copy link**. Attach files by
   pasting or dragging them in. Audio files (WAV, MP3, FLAC, M4A and others)
   convert to AAC `.m4a` and play inline; the original file isn't kept.
-  Markdown formats as you type.
+  Markdown formats as you type. Backspace at the start of a quoted line makes
+  it plain text again.
   **Settings → Appearance → Disable formatting while typing** leaves the
   Markdown as plain characters until you send and hides the formatting toolbar.
   An emoticon typed as its own word, such as `:D`, `;)` or `<3`, becomes its
