@@ -107,9 +107,11 @@ File and audio chips take the small slot; a chip whose upload failed leaves
 it, so its error and recovery fit.
 
 - Draw cards with [`SmallCard`](../../features/messages/SmallCard.tsx), built
-  on `ContentCard`: a 40px tile, a one-line title, one caption line, an
-  optional status pill and at most one trailing action. Long text ends in an
-  ellipsis; nothing wraps.
+  on `ContentCard`: an optional 40px tile, a one-line title, one caption
+  line, an optional status pill and at most one trailing action. Leave the
+  tile out when there's no picture or mark worth showing, and the text takes
+  its width. The pill takes `Badge`'s tones; use `danger` only for a failure
+  the viewer should notice. Long text ends in an ellipsis; nothing wraps.
 - A card fills its slot and is its final size on the first frame: the loading
   state has the same lines and the same tile as the loaded one.
 - The top-right 28px corner holds the remove control when the card can be
@@ -133,6 +135,15 @@ player's controls while the photos open the gallery; videos with no photo
 beside them keep their full-size players, and a lone photo keeps its own
 frame, so a small one isn't enlarged nor a panorama cropped. Hosts with no
 gallery, forwards and the details reader keep the attachment list.
+
+A rail renderer's `sizes(url)` can let a link's card draw large: 15rem
+(`--rail-large-height`) tall and as wide as its declared shape held between
+0.6 and 2, narrowed to the column. A card is large when it can only be
+large or prefers large, and small otherwise. Large cards get a rail of their
+own, so small cards, file and audio cards included, never sit beside one: in
+a message the large rail comes after the photos and the small rail, and in
+the composer it sits above the draft's other attachments. The size comes from what the renderers
+declare, so it is right on the first frame and never changes.
 
 ## Introductions
 

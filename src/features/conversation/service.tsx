@@ -180,8 +180,9 @@ export type Conversation = {
     /** A message's body without its row: the plugin renderer that claims it,
      * or host Markdown with inline, link and code block renderers. */
     MessageBody: (props: MessageBodyProps) => ReactNode;
-    /** The host's card for a preview rail's small slot: a tile, a title, a
-     * caption, an optional status and one action. A link preview renderer
+    /** The host's card for a preview rail's small slot: an optional tile, a
+     * title, a caption, an optional status pill with `statusTone` and one
+     * action. A link preview renderer
      * that sets `rail` can draw it to look like the host's own cards.
      * Buzz 1.0.16 and later; set `minBuzzVersion` rather than checking. */
     SmallCard: (props: SmallCardProps) => ReactNode;
@@ -538,7 +539,8 @@ export class ConversationService extends Service implements Conversation {
       (value.subscribe !== undefined &&
         typeof value.subscribe !== "function") ||
       (value.icon !== undefined && typeof value.icon !== "function") ||
-      (value.marker !== undefined && typeof value.marker !== "function")
+      (value.marker !== undefined && typeof value.marker !== "function") ||
+      (value.pressed !== undefined && typeof value.pressed !== "function")
     )
       throw new Error("A message action needs a matcher");
     // An unknown group is not an error: an older host files it under `more`.

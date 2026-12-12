@@ -711,11 +711,42 @@ it("draws a thread-title root as one line that opens its thread, and in full in 
     expect(
       screen.getByRole("button", { name: "View thread: 23 replies" }),
     ).toBeInTheDocument();
+    // A title tap the owner routes elsewhere leaves the summary on the thread.
+    open.mockClear();
+    const openTitle = vi.fn();
+    rerender(<MessageRow row={title} {...props} onOpenTitle={openTitle} />);
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: /^Thread by Alex: Fix the login test, /,
+      }),
+    );
+    expect(openTitle).toHaveBeenCalledOnce();
+    expect(open).not.toHaveBeenCalled();
+    await userEvent.click(
+      screen.getByRole("button", { name: "View thread: 23 replies" }),
+    );
+    expect(open).toHaveBeenCalledWith("root", "root");
+    expect(openTitle).toHaveBeenCalledOnce();
     rerender(<MessageRow row={title} {...props} layout="thread" />);
     expect(screen.queryByRole("button", { name: /^Thread by/ })).toBeNull();
     expect(screen.getByText("Fix the login test")).toBeInTheDocument();
     // A failed send keeps its full row, so its Retry stays in the timeline.
     rerender(<MessageRow row={{ ...title, delivery: "failed" }} {...props} />);
+    expect(screen.queryByRole("button", { name: /^Thread by/ })).toBeNull();
+    // An agents-only title keeps its line; a details post keeps its brief.
+    rerender(<MessageRow row={{ ...title, audience: "agents" }} {...props} />);
+    expect(
+      screen.getByRole("button", { name: /^Thread by Alex: / }),
+    ).toBeInTheDocument();
+    rerender(<MessageRow row={{ ...title, audience: "details" }} {...props} />);
+    expect(screen.queryByRole("button", { name: /^Thread by/ })).toBeNull();
+    // A Send to channel copy keeps its full row, which opens its source thread.
+    rerender(
+      <MessageRow
+        row={{ ...title, sentFromThread: { rootId: "source" } }}
+        {...props}
+      />,
+    );
     expect(screen.queryByRole("button", { name: /^Thread by/ })).toBeNull();
   } finally {
     cleanup();
@@ -957,6 +988,22 @@ it("keeps a thread title's spoilers hidden, and the full row when it holds more 
     );
     expect(screen.queryByRole("button", { name: /^Thread by/ })).toBeNull();
     expect(screen.getByText("The details")).toBeInTheDocument();
+    // A claim made in an edit covers the whole body, flattened onto the line.
+    rerender(
+      <MessageRow
+        row={{
+          ...title,
+          threadTitleFromEdit: true,
+          content: "Release\n\nThe details",
+        }}
+        {...props}
+      />,
+    );
+    expect(
+      screen.getByRole("button", {
+        name: /^Thread by Alex: Release The details, /,
+      }),
+    ).toBeInTheDocument();
     // A message renderer that claims the root keeps its card.
     const cards = [
       {
@@ -1612,7 +1659,7 @@ it("renders proxy audio attachments with an inline player", () => {
   expect(html).toContain('aria-label="Seek audio"');
   const container = document.createElement("div");
   container.innerHTML = html;
-  expect(container.querySelector("fieldset")?.textContent).toBe("00:00 00:12");
+  expect(container.querySelector("fieldset")?.textContent).toBe("0:00 / 0:12");
   expect(html).not.toContain("Download file");
 });
 
@@ -4404,6 +4451,79 @@ it.each(["menu", "toolbar", "coordination"] as const)(
     }
   },
 );
+
+it("keeps a toggle action's one button pressed as its state flips, and checks it in the context menu", async () => {
+  let saved = false;
+  const listeners = new Set<() => void>();
+  const actions = [
+    {
+      id: "save",
+      title: "Save",
+      key: "test.plugin/save",
+      pluginId: "test.plugin",
+      revision: "one",
+      placement: "toolbar" as const,
+      matches: () => true,
+      pressed: () => saved,
+      subscribe(listener: () => void) {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+      component: ({ close }: { close(): void }) => {
+        useEffect(() => {
+          saved = !saved;
+          for (const listener of listeners) listener();
+          close();
+        }, [close]);
+        return null;
+      },
+    },
+  ];
+  const none: never[] = [];
+  const empty = { snapshot: () => none, subscribe: () => () => {} };
+  const channelList = { channels: [], status: "ready" };
+  const session = {
+    viewer: "viewer",
+    unread: {
+      subscribe: () => () => {},
+      subscribeSync: () => () => {},
+      snapshot: () => undefined,
+      following: () => false,
+    },
+    messages: { report: undefined },
+    channels: { subscribeList: () => () => {}, list: () => channelList },
+  } as unknown as RelaySession;
+  renderDom(
+    <MessageRow
+      row={row}
+      session={session}
+      profile={undefined}
+      media={() => undefined}
+      onOpenLink={() => false}
+      day={false}
+      retry={undefined}
+      extensions={{
+        tools: empty,
+        inline: empty,
+        actions: { snapshot: () => actions, subscribe: () => () => {} },
+      }}
+    />,
+  );
+  try {
+    const button = screen.getByRole("button", { name: "Save" });
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    button.focus();
+    await userEvent.setup().keyboard("{Enter}");
+    await waitFor(() => expect(button).toHaveAttribute("aria-pressed", "true"));
+    expect(button).toHaveFocus();
+    fireEvent.contextMenu(screen.getByText("Root"));
+    expect(
+      await screen.findByRole("menuitemcheckbox", { name: "Save" }),
+    ).toBeChecked();
+  } finally {
+    cleanup();
+  }
+});
 
 it("lets a menu action in a list's shared menu open targets as its row", async () => {
   const actions = [

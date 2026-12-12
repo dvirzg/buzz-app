@@ -1245,6 +1245,56 @@ describe("pasting a bare URL over a selection", () => {
     expect(h.markdown()).toBe(`${url} `);
   });
 
+  it("removes, but never re-targets, an older link that covers a mention", () => {
+    const honey = { pubkey: "a".repeat(64), name: "Honey" };
+    const link = [{ type: "literal" }, { type: "link", attrs: { href: url } }];
+    const h = mount({
+      text: "Ask @Honey today",
+      recipients: [{ ...honey, start: 4, end: 10 }],
+      document: {
+        version: 1,
+        content: {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                { type: "text", text: "Ask " },
+                {
+                  type: "token",
+                  attrs: { source: "@Honey", recipient: honey },
+                  marks: link,
+                },
+                { type: "text", text: " today", marks: link },
+              ],
+            },
+          ],
+        },
+      },
+    } as never);
+    expect(h.markdown()).toBe(`Ask [@Honey today](${url})`);
+    act(() => h.input.setSelectionRange(12, 12));
+    const edit = h.input.editLink();
+    expect(edit?.existing).toBe(true);
+    act(() =>
+      expect(edit?.save("@Honey today", "https://other.example/")).toBe(false),
+    );
+    act(() => expect(h.input.editLink()?.remove()).toBe(true));
+    expect(h.markdown()).toBe("Ask @Honey today");
+    expect(h.draft().recipients).toEqual([{ ...honey, start: 4, end: 10 }]);
+  });
+
+  it("keeps a mention typed inside a link out of the link", () => {
+    const h = mount("Ask today", { links: true });
+    act(() => h.input.setSelectionRange(0, 9));
+    act(() => h.input.editLink()?.save("Ask today", url));
+    act(() => h.input.setSelectionRange(4, 4));
+    const honey = { pubkey: "a".repeat(64), name: "Honey" };
+    act(() => h.input.insertText("", honey));
+    expect(h.markdown()).toBe(`[Ask ](${url})@Honey[ today](${url})`);
+    expect(h.draft().recipients).toEqual([{ ...honey, start: 4, end: 10 }]);
+  });
+
   it("re-targets a fully selected link and splits a partially selected one", () => {
     const old = "https://old.example/x";
     const whole = selectNotes();

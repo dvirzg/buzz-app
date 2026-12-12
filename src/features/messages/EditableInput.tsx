@@ -1249,7 +1249,12 @@ export function EditableInput({
                       editAsText: false,
                     },
                     null,
-                    marks,
+                    // A mention typed inside a link splits it, never joins it.
+                    marks.filter(
+                      (mark) =>
+                        mark.type !== composerSchema.marks.link &&
+                        mark.type !== composerSchema.marks.literal,
+                    ),
                   ),
               composerSchema.text(after, marks),
             ]),
@@ -1975,19 +1980,11 @@ export function EditableInput({
           (block) => block.code && from < block.to && to > block.from,
         ) ||
         doc.rangeHasMark(from, to, composerSchema.marks.code) ||
-        // Markdown links cannot nest; a resource keeps its own destination, and
-        // a mention stays a mention rather than a lookalike label for a URL.
+        // Markdown links cannot nest; a resource keeps its own destination.
         source.tokens.some(
           (token) =>
-            (token.node.attrs.resource &&
-              token.from <= to &&
-              token.to >= from) ||
-            ((token.node.attrs.recipient || token.node.attrs.pending) &&
-              token.from < to &&
-              token.to > from),
+            token.node.attrs.resource && token.from <= to && token.to >= from,
         ) ||
-        (from < to &&
-          doc.rangeHasMark(from, to, composerSchema.marks.recipient)) ||
         (from === to &&
           composerSchema.marks.code.isInSet(
             editor.state.storedMarks ?? doc.resolve(from).marks(),
@@ -1998,6 +1995,18 @@ export function EditableInput({
         )
       )
         return null;
+      // A mention stays a mention rather than a lookalike label for a URL. A
+      // link that already covers one (an older draft) can still be removed.
+      const mention =
+        source.tokens.some(
+          (token) =>
+            (token.node.attrs.recipient || token.node.attrs.pending) &&
+            token.from < to &&
+            token.to > from,
+        ) ||
+        (from < to &&
+          doc.rangeHasMark(from, to, composerSchema.marks.recipient));
+      if (mention && !href) return null;
       let applied = false;
       const commit = (label: string, destination?: string) => {
         // Dialog callbacks are valid only for the document that supplied the range.
@@ -2039,6 +2048,16 @@ export function EditableInput({
         const end = replace ? from + value.length : to;
         tr.removeMark(from, end, link);
         tr.addMark(from, end, composerSchema.marks.literal.create());
+        // Unlinking an older link over a mention leaves the mention a mention.
+        if (mention)
+          tr.doc.nodesBetween(from, end, (node, position) => {
+            if (node.attrs.recipient || node.attrs.pending)
+              tr.removeMark(
+                position,
+                position + node.nodeSize,
+                composerSchema.marks.literal,
+              );
+          });
         if (url) tr.addMark(from, end, link.create({ href: url }));
         tr.setSelection(TextSelection.create(tr.doc, end));
         tr.setStoredMarks(
@@ -2067,7 +2086,7 @@ export function EditableInput({
         text,
         href,
         existing: !!href,
-        save: (label, url) => commit(label, url),
+        save: (label, url) => !mention && commit(label, url),
         remove: () => commit(text),
       };
     };
